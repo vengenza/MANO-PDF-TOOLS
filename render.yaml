@@ -2,7 +2,7 @@ services:
   - type: web
     name: mano-pdf-api
     env: docker
-    plan: starter
+    plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /docs
