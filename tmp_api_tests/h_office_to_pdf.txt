@@ -1,0 +1,14 @@
+HTTP/1.1 405 Method Not Allowed
+Date: Fri, 26 Jun 2026 19:31:57 GMT
+Content-Type: application/json
+Transfer-Encoding: chunked
+Connection: keep-alive
+allow: POST
+rndr-id: 1530d5ab-7f59-49fe
+Server: cloudflare
+vary: Accept-Encoding
+x-render-origin-server: uvicorn
+cf-cache-status: DYNAMIC
+CF-RAY: a11ea2993c78b6c1-AAE
+alt-svc: h3=":443"; ma=86400
+
