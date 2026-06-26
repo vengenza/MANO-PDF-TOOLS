@@ -1,0 +1,12 @@
+fastapi==0.111.1
+uvicorn[standard]==0.24.1
+torch
+torchvision
+pillow
+numpy
+requests
+python-multipart
+pypdf
+python-docx
+easyocr
+PyMuPDF

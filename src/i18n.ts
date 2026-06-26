@@ -1,0 +1,210 @@
+import { toolTranslations } from './toolsData';
+
+export type Locale = 'fr' | 'en' | 'ar';
+
+export const locales: Array<{ code: Locale; label: string; dir: 'ltr' | 'rtl' }> = [
+  { code: 'fr', label: 'Français', dir: 'ltr' },
+  { code: 'en', label: 'English', dir: 'ltr' },
+  { code: 'ar', label: 'العربية', dir: 'rtl' },
+];
+
+export const translations = {
+  fr: {
+    heroTitlePart1: 'Tous les outils PDF dont',
+    heroTitlePart2: 'vous avez besoin',
+    heroSubtitle: 'Fusionnez, divisez, compressez, convertissez, faites pivoter, déverrouillez et ajoutez un filigrane à vos PDF en quelques clics. 100% GRATUIT et simple d’utilisation !',
+    searchPlaceholder: 'Rechercher un outil...',
+    stats: [
+      { icon: '🔒', text: 'Sécurisé & Privé' },
+      { icon: '⚡', text: 'Traitement Rapide' },
+      { icon: '☁️', text: 'Basé sur le Cloud' },
+      { icon: '🆓', text: '100% Gratuit' },
+      { icon: '📱', text: 'Tous Appareils' },
+    ],
+    categories: {
+      all: 'Tous les outils',
+      organize: 'Organiser PDF',
+      'convert-from': 'Convertir PDF',
+      'convert-to': 'Vers PDF',
+      image: 'Images',
+      edit: 'Éditer PDF',
+      security: 'Sécurité PDF',
+    },
+    noToolFound: 'Aucun outil trouvé pour',
+    toolNewBadge: 'Bientôt',
+    visualTitle: 'Supprimez l’arrière-plan de vos photos en 3 étapes',
+    visualDescription: 'Téléchargez une image JPG ou PNG, laissez le modèle U²-Net isoler le sujet, puis téléchargez le résultat en PNG transparent.',
+    visualButton: 'Essayer Remove Background',
+    visualBadge: 'Résultat PNG transparent',
+    steps: [
+      { title: 'Upload', label: '1. Upload' },
+      { title: 'IA', label: '2. IA' },
+      { title: 'Download', label: '3. Download' },
+    ],
+    infoTitle: 'Pourquoi nous choisir ?',
+    infoCards: [
+      { icon: '🔒', title: 'Sécurité & Confidentialité', desc: 'Vos fichiers sont traités localement dans votre navigateur. Aucun fichier n’est envoyé sur nos serveurs. Votre confidentialité est notre priorité.' },
+      { icon: '⚡', title: 'Rapide & Efficace', desc: 'Traitement instantané de vos fichiers PDF directement dans le navigateur grâce à des technologies modernes et performantes.' },
+      { icon: '💻', title: 'Disponible Partout', desc: 'Fonctionne sur tous les appareils et systèmes d’exploitation. Aucune installation requise, accédez à vos outils PDF depuis n’importe où.' },
+    ],
+    howTitle: 'Comment ça fonctionne ?',
+    howSteps: [
+      { title: 'Sélectionnez un outil', desc: 'Choisissez l’outil PDF dont vous avez besoin parmi notre liste.' },
+      { title: 'Importez votre fichier', desc: 'Glissez-déposez ou sélectionnez votre fichier PDF.' },
+      { title: 'Téléchargez le résultat', desc: 'Votre fichier traité est prêt au téléchargement instantanément.' },
+    ],
+    footerPrivacy: 'Confidentialité',
+    footerTerms: 'CGU',
+    footerContact: 'Contact',
+    navbarHome: 'Accueil',
+    navbarTools: 'Outils',
+    backToTools: 'Retour aux outils',
+    backHome: 'Retour à l’accueil',
+    uploadTitle: 'Sélectionnez un fichier',
+    uploadSubtitle: 'ou glissez-déposez votre fichier ici',
+    selectFileButton: 'Sélectionner un fichier',
+    processing: 'Traitement en cours...',
+    ready: 'Fichier prêt !',
+    retry: 'Réessayer',
+    anotherFile: 'Traiter un autre fichier',
+    download: 'Télécharger',
+    selectToolHint: 'Aucune option supplémentaire. Cliquez sur le bouton pour traiter.',
+  },
+  en: {
+    heroTitlePart1: 'All the PDF tools you',
+    heroTitlePart2: 'need',
+    heroSubtitle: 'Merge, split, compress, convert, rotate, unlock and watermark your PDFs in just a few clicks. 100% FREE and easy to use!',
+    searchPlaceholder: 'Search for a tool...',
+    stats: [
+      { icon: '🔒', text: 'Secure & Private' },
+      { icon: '⚡', text: 'Fast Processing' },
+      { icon: '☁️', text: 'Cloud Based' },
+      { icon: '🆓', text: '100% Free' },
+      { icon: '📱', text: 'All Devices' },
+    ],
+    categories: {
+      all: 'All tools',
+      organize: 'Organize PDF',
+      'convert-from': 'Convert PDF',
+      'convert-to': 'To PDF',
+      image: 'Images',
+      edit: 'Edit PDF',
+      security: 'PDF Security',
+    },
+    noToolFound: 'No tool found for',
+    toolNewBadge: 'Soon',
+    visualTitle: 'Remove the background from your photos in 3 steps',
+    visualDescription: 'Upload a JPG or PNG image, let the U²-Net model isolate the subject, then download the result as a transparent PNG.',
+    visualButton: 'Try Remove Background',
+    visualBadge: 'Transparent PNG result',
+    steps: [
+      { title: 'Upload', label: '1. Upload' },
+      { title: 'AI', label: '2. AI' },
+      { title: 'Download', label: '3. Download' },
+    ],
+    infoTitle: 'Why choose us?',
+    infoCards: [
+      { icon: '🔒', title: 'Security & Privacy', desc: 'Your files are processed locally in your browser. No files are sent to our servers. Your privacy is our priority.' },
+      { icon: '⚡', title: 'Fast & Efficient', desc: 'Instant processing of your PDF files directly in your browser thanks to modern and powerful technologies.' },
+      { icon: '💻', title: 'Available Everywhere', desc: 'Works on all devices and operating systems. No installation required, access your PDF tools from anywhere.' },
+    ],
+    howTitle: 'How it works?',
+    howSteps: [
+      { title: 'Select a tool', desc: 'Choose the PDF tool you need from our list.' },
+      { title: 'Import your file', desc: 'Drag and drop or select your file.' },
+      { title: 'Download the result', desc: 'Your processed file is ready to download instantly.' },
+    ],
+    footerPrivacy: 'Privacy',
+    footerTerms: 'Terms',
+    footerContact: 'Contact',
+    navbarHome: 'Home',
+    navbarTools: 'Tools',
+    backToTools: 'Back to tools',
+    backHome: 'Back to home',
+    uploadTitle: 'Select a file',
+    uploadSubtitle: 'or drag and drop your file here',
+    selectFileButton: 'Select a file',
+    processing: 'Processing...',
+    ready: 'File ready!',
+    retry: 'Retry',
+    anotherFile: 'Process another file',
+    download: 'Download',
+    selectToolHint: 'No additional options. Click the button to process.',
+  },
+  ar: {
+    heroTitlePart1: 'كل أدوات PDF التي',
+    heroTitlePart2: 'تحتاجها',
+    heroSubtitle: 'ادمج أو اقسم أو اضغط أو حول أو أدر أو افتح أو أضف علامة مائية إلى ملفات PDF الخاصة بك بنقرة واحدة. مجاني بالكامل وسهل الاستخدام!',
+    searchPlaceholder: 'ابحث عن أداة...',
+    stats: [
+      { icon: '🔒', text: 'آمن ومحمول' },
+      { icon: '⚡', text: 'معالجة سريعة' },
+      { icon: '☁️', text: 'مبني على السحابة' },
+      { icon: '🆓', text: 'مجاني 100%' },
+      { icon: '📱', text: 'على جميع الأجهزة' },
+    ],
+    categories: {
+      all: 'جميع الأدوات',
+      organize: 'تنظيم PDF',
+      'convert-from': 'تحويل PDF',
+      'convert-to': 'إلى PDF',
+      image: 'الصور',
+      edit: 'تعديل PDF',
+      security: 'أمان PDF',
+    },
+    noToolFound: 'لم يتم العثور على أداة لـ',
+    toolNewBadge: 'قريبًا',
+    visualTitle: 'أزل خلفية صورك في 3 خطوات',
+    visualDescription: 'ارفع صورة JPG أو PNG، واسمح لنموذج U²-Net بعزل الموضوع، ثم حمّل النتيجة كـ PNG شفاف.',
+    visualButton: 'جرّب إزالة الخلفية',
+    visualBadge: 'نتيجة PNG شفافة',
+    steps: [
+      { title: 'رفع', label: '1. رفع' },
+      { title: 'ذكاء اصطناعي', label: '2. ذكاء اصطناعي' },
+      { title: 'تنزيل', label: '3. تنزيل' },
+    ],
+    infoTitle: 'لماذا تختارنا؟',
+    infoCards: [
+      { icon: '🔒', title: 'الأمان والخصوصية', desc: 'تتم معالجة ملفاتك محليًا في المتصفح. لا يتم إرسال أي ملف إلى خوادمنا. الخصوصية أولويتنا.' },
+      { icon: '⚡', title: 'سريع وفعال', desc: 'معالجة فورية لملفات PDF الخاصة بك مباشرة في المتصفح بفضل تقنيات حديثة وقوية.' },
+      { icon: '💻', title: 'متاح في كل مكان', desc: 'يعمل على جميع الأجهزة وأنظمة التشغيل. لا حاجة إلى تثبيت، ويمكنك الوصول إلى أدوات PDF الخاصة بك من أي مكان.' },
+    ],
+    howTitle: 'كيف يعمل؟',
+    howSteps: [
+      { title: 'اختر أداة', desc: 'اختر أداة PDF التي تحتاجها من قائمتنا.' },
+      { title: 'استورد ملفك', desc: 'اسحب وأفلت أو اختر ملفك.' },
+      { title: 'حمّل النتيجة', desc: 'ملفك المعالج جاهز للتحميل فورًا.' },
+    ],
+    footerPrivacy: 'الخصوصية',
+    footerTerms: 'الشروط',
+    footerContact: 'التواصل',
+    navbarHome: 'الرئيسية',
+    navbarTools: 'الأدوات',
+    backToTools: 'العودة إلى الأدوات',
+    backHome: 'العودة إلى الصفحة الرئيسية',
+    uploadTitle: 'اختر ملفًا',
+    uploadSubtitle: 'أو اسحب وأفلت ملفك هنا',
+    selectFileButton: 'اختر ملفًا',
+    processing: 'جاري المعالجة...',
+    ready: 'الملف جاهز!',
+    retry: 'إعادة المحاولة',
+    anotherFile: 'معالجة ملف آخر',
+    download: 'تنزيل',
+    selectToolHint: 'لا توجد خيارات إضافية. انقر على الزر للبدء.',
+  },
+};
+
+type TranslationShape = typeof translations.fr;
+type TranslationKey = keyof TranslationShape;
+
+export const getText = <K extends TranslationKey>(locale: Locale, key: K): TranslationShape[K] => translations[locale][key] as TranslationShape[K];
+
+export const getToolText = (
+  locale: Locale,
+  tool: { id: string; name: string; description: string }
+): { name: string; description: string } => {
+  if ((locale === 'fr' || locale === 'en') && tool.id in toolTranslations[locale]) {
+    return toolTranslations[locale][tool.id as keyof typeof toolTranslations.fr];
+  }
+  return { name: tool.name, description: tool.description };
+};
