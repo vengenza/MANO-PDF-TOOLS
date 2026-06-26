@@ -3,23 +3,15 @@ from typing import List
 import numpy as np
 from fastapi import HTTPException
 
-try:
-    import fitz  # type: ignore
-except Exception:
-    fitz = None
-
-try:
-    import easyocr  # type: ignore
-except Exception:
-    easyocr = None
-
 _OCR_READER = None
 
 
 def get_ocr_reader(langs_csv: str):
     global _OCR_READER
 
-    if easyocr is None:
+    try:
+        import easyocr  # type: ignore
+    except Exception:
         raise HTTPException(status_code=503, detail='OCR indisponible: package easyocr manquant sur le serveur.')
 
     if _OCR_READER is None:
@@ -33,7 +25,9 @@ def get_ocr_reader(langs_csv: str):
 
 
 def extract_ocr_text_per_page(pdf_bytes: bytes, langs_csv: str) -> List[str]:
-    if fitz is None:
+    try:
+        import fitz  # type: ignore
+    except Exception:
         raise HTTPException(status_code=503, detail='OCR indisponible: package PyMuPDF manquant sur le serveur.')
 
     ocr_reader = get_ocr_reader(langs_csv)
