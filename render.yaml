@@ -9,5 +9,7 @@ services:
     envVars:
       - key: OCR_LANGS
         value: fr,en
+      - key: MAX_UPLOAD_MB
+        value: 25
       - key: ALLOWED_ORIGINS
         value: https://mano-pdf-tools.web.app

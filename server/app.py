@@ -1,38 +1,44 @@
 import io
+import logging
 import os
 from pathlib import Path
-import shutil
-import subprocess
-import tempfile
 from typing import List
 
-import numpy as np
-import requests
-import torch
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from PIL import Image
 from pypdf import PdfReader
 from docx import Document
 
-try:
-    import fitz  # type: ignore
-except Exception:
-    fitz = None
+from server.core.config import settings
+from server.core.exceptions import register_exception_handlers
+from server.core.firebase_auth import verify_optional_firebase_token
+from server.core.logging_config import configure_logging
+from server.core.monitoring import router as monitoring_router
+from server.core.upload_security import read_upload_bytes
+from server.db.database import init_db
+from server.services.background_service import remove_background_png
+from server.services.ai_tools_service import (
+    answer_question_from_pdf_text,
+    extract_forms_from_text,
+    extract_tables_from_text,
+    extract_text_from_pdf_bytes,
+    ocr_image_text,
+    summarize_text,
+    translate_text,
+    upscale_image_to_png,
+)
+from server.services.ocr_service import extract_ocr_text_per_page
+from server.services.office_service import convert_office_file_to_pdf
+from server.utils.files import safe_stem
 
-try:
-    import easyocr  # type: ignore
-except Exception:
-    easyocr = None
+app = FastAPI(title=settings.app_name)
 
-from server.u2net import U2NET
+configure_logging(settings.log_level)
 
-BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = BASE_DIR / 'u2net.pth'
-MODEL_URL = 'https://github.com/xuebinqin/U-2-Net/releases/download/v1.0/u2net.pth'
-
-app = FastAPI(title='EasyPDF Remove Background')
+logger = logging.getLogger('easypdf.api')
+MAX_UPLOAD_MB = settings.max_upload_mb
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 
 allowed_origins = [origin.strip() for origin in os.getenv('ALLOWED_ORIGINS', '*').split(',') if origin.strip()]
 app.add_middleware(
@@ -42,189 +48,42 @@ app.add_middleware(
     allow_methods=['*'],
     allow_headers=['*'],
 )
+register_exception_handlers(app)
+app.include_router(monitoring_router)
 
 
-def download_model():
-    if MODEL_PATH.exists():
-        return
-
-    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with requests.get(MODEL_URL, stream=True, timeout=30) as response:
-        response.raise_for_status()
-        with open(MODEL_PATH, 'wb') as f:
-            for chunk in response.iter_content(chunk_size=8192):
-                if chunk:
-                    f.write(chunk)
-
-
-def norm_pred(d):
-    ma = torch.max(d)
-    mi = torch.min(d)
-    return (d - mi) / (ma - mi + 1e-8)
-
-
-def load_model():
-    download_model()
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    model = U2NET(3, 1)
-    model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
-    model.to(device)
-    model.eval()
-    return model
-
-
-NET = load_model()
-DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-OCR_READER = None
-
-
-def preprocess_image(image: Image.Image) -> torch.Tensor:
-    image = image.resize((320, 320), Image.BILINEAR)
-    img_np = np.array(image).astype(np.float32) / 255.0
-    img_np = img_np.transpose((2, 0, 1))
-    img_tensor = torch.from_numpy(img_np).unsqueeze(0).to(DEVICE)
-    mean = torch.tensor([0.485, 0.456, 0.406], device=DEVICE).view(1, 3, 1, 1)
-    std = torch.tensor([0.229, 0.224, 0.225], device=DEVICE).view(1, 3, 1, 1)
-    return (img_tensor - mean) / std
-
-
-def postprocess_mask(mask: torch.Tensor, size):
-    mask = mask.squeeze().cpu().numpy()
-    mask = (mask - mask.min()) / (mask.max() - mask.min() + 1e-8)
-    mask_image = Image.fromarray((mask * 255).astype('uint8'))
-    mask_image = mask_image.resize(size, Image.BILINEAR)
-    return mask_image
-
-
-def apply_alpha(image: Image.Image, mask_image: Image.Image) -> Image.Image:
-    image = image.convert('RGBA')
-    mask = np.array(mask_image)
-    rgba = np.array(image)
-    rgba[..., 3] = mask
-    return Image.fromarray(rgba)
-
-
-def safe_stem(filename: str | None, fallback: str) -> str:
-    if not filename:
-        return fallback
-    stem = Path(filename).stem.strip()
-    return stem if stem else fallback
-
-
-def get_ocr_reader():
-    global OCR_READER
-    if easyocr is None:
-        raise HTTPException(status_code=503, detail='OCR indisponible: package easyocr manquant sur le serveur.')
-
-    if OCR_READER is None:
-        langs_env = os.getenv('OCR_LANGS', 'fr,en')
-        lang_list = [item.strip() for item in langs_env.split(',') if item.strip()]
-        OCR_READER = easyocr.Reader(lang_list, gpu=torch.cuda.is_available())
-
-    return OCR_READER
-
-
-def extract_ocr_text_per_page(pdf_bytes: bytes) -> List[str]:
-    if fitz is None:
-        raise HTTPException(status_code=503, detail='OCR indisponible: package PyMuPDF manquant sur le serveur.')
-
-    ocr_reader = get_ocr_reader()
-    text_by_page: List[str] = []
-    doc = fitz.open(stream=pdf_bytes, filetype='pdf')
-
-    for page in doc:
-        pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
-        img = np.frombuffer(pix.samples, dtype=np.uint8).reshape((pix.height, pix.width, pix.n))
-        if pix.n == 4:
-            img = img[:, :, :3]
-
-        raw_lines = ocr_reader.readtext(img, detail=0, paragraph=True)
-        lines = [str(line).strip() for line in raw_lines if str(line).strip()]
-        text_by_page.append('\n'.join(lines))
-
-    doc.close()
-    return text_by_page
-
-
-def convert_office_file_to_pdf(file_bytes: bytes, suffix: str) -> bytes:
-    libreoffice_bin = shutil.which('libreoffice') or shutil.which('soffice')
-    if not libreoffice_bin:
-        raise HTTPException(
-            status_code=503,
-            detail='Conversion Office indisponible: LibreOffice n\'est pas installe sur le serveur.',
-        )
-
-    with tempfile.TemporaryDirectory() as temp_dir:
-        temp_path = Path(temp_dir)
-        input_path = temp_path / f'input{suffix}'
-        output_path = temp_path / 'input.pdf'
-        input_path.write_bytes(file_bytes)
-
-        command = [
-            libreoffice_bin,
-            '--headless',
-            '--convert-to',
-            'pdf',
-            '--outdir',
-            str(temp_path),
-            str(input_path),
-        ]
-
-        try:
-            completed = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
-        except subprocess.TimeoutExpired as exc:
-            raise HTTPException(status_code=504, detail='La conversion Office a expire.') from exc
-
-        if completed.returncode != 0:
-            detail = (completed.stderr or completed.stdout or 'Erreur de conversion Office.').strip()
-            raise HTTPException(status_code=500, detail=detail)
-
-        if not output_path.exists():
-            generated_pdfs = list(temp_path.glob('*.pdf'))
-            if generated_pdfs:
-                output_path = generated_pdfs[0]
-
-        if not output_path.exists():
-            raise HTTPException(status_code=500, detail='Le PDF converti n\'a pas ete genere.')
-
-        return output_path.read_bytes()
+@app.on_event('startup')
+def on_startup():
+    init_db()
+    logger.info('API startup complete. env=%s max_upload_mb=%s', settings.app_env, settings.max_upload_mb)
 
 
 @app.post('/api/remove-background')
-async def remove_background(image: UploadFile = File(...)):
+async def remove_background(
+    image: UploadFile = File(...),
+    _: str = Depends(verify_optional_firebase_token),
+):
     if image.content_type not in {'image/png', 'image/jpeg', 'image/jpg'}:
         raise HTTPException(status_code=400, detail='Format non pris en charge. Utilisez JPG ou PNG.')
 
-    file_bytes = await image.read()
-    try:
-        original_image = Image.open(io.BytesIO(file_bytes)).convert('RGB')
-    except OSError:
-        raise HTTPException(status_code=400, detail='Impossible de lire l\'image.')
-
-    input_tensor = preprocess_image(original_image)
-    with torch.no_grad():
-        preds = NET(input_tensor)
-        mask = preds[0][0]
-
-    mask_image = postprocess_mask(mask, original_image.size)
-    result_image = apply_alpha(original_image, mask_image)
-
-    output = io.BytesIO()
-    result_image.save(output, format='PNG')
-    output.seek(0)
-
-    return StreamingResponse(output, media_type='image/png')
+    logger.info('remove-background request: filename=%s', image.filename)
+    file_bytes = await read_upload_bytes(image, 'Le fichier image est vide.', MAX_UPLOAD_BYTES, MAX_UPLOAD_MB)
+    png_bytes = remove_background_png(file_bytes)
+    return StreamingResponse(io.BytesIO(png_bytes), media_type='image/png')
 
 
 @app.post('/api/pdf-to-word')
-async def pdf_to_word(pdf: UploadFile = File(...), force_ocr: bool = Form(False)):
+async def pdf_to_word(
+    pdf: UploadFile = File(...),
+    force_ocr: bool = Form(False),
+    _: str = Depends(verify_optional_firebase_token),
+):
     allowed_types = {'application/pdf'}
     if pdf.content_type not in allowed_types and not (pdf.filename or '').lower().endswith('.pdf'):
         raise HTTPException(status_code=400, detail='Format non pris en charge. Utilisez un fichier PDF.')
 
-    file_bytes = await pdf.read()
-    if not file_bytes:
-        raise HTTPException(status_code=400, detail='Le fichier PDF est vide.')
+    logger.info('pdf-to-word request: filename=%s force_ocr=%s', pdf.filename, force_ocr)
+    file_bytes = await read_upload_bytes(pdf, 'Le fichier PDF est vide.', MAX_UPLOAD_BYTES, MAX_UPLOAD_MB)
 
     try:
         reader = PdfReader(io.BytesIO(file_bytes))
@@ -249,7 +108,7 @@ async def pdf_to_word(pdf: UploadFile = File(...), force_ocr: bool = Form(False)
     should_use_ocr = force_ocr or not extracted_any_text
     ocr_text_by_page: List[str] = []
     if should_use_ocr:
-        ocr_text_by_page = extract_ocr_text_per_page(file_bytes)
+        ocr_text_by_page = extract_ocr_text_per_page(file_bytes, settings.ocr_langs)
         doc.add_paragraph('OCR mode enabled for scanned or image-based pages.')
 
     for page_index in range(len(reader.pages)):
@@ -280,16 +139,18 @@ async def pdf_to_word(pdf: UploadFile = File(...), force_ocr: bool = Form(False)
 
 
 @app.post('/api/ocr-pdf')
-async def ocr_pdf(pdf: UploadFile = File(...)):
+async def ocr_pdf(
+    pdf: UploadFile = File(...),
+    _: str = Depends(verify_optional_firebase_token),
+):
     allowed_types = {'application/pdf'}
     if pdf.content_type not in allowed_types and not (pdf.filename or '').lower().endswith('.pdf'):
         raise HTTPException(status_code=400, detail='Format non pris en charge. Utilisez un fichier PDF.')
 
-    file_bytes = await pdf.read()
-    if not file_bytes:
-        raise HTTPException(status_code=400, detail='Le fichier PDF est vide.')
+    logger.info('ocr-pdf request: filename=%s', pdf.filename)
+    file_bytes = await read_upload_bytes(pdf, 'Le fichier PDF est vide.', MAX_UPLOAD_BYTES, MAX_UPLOAD_MB)
 
-    text_by_page = extract_ocr_text_per_page(file_bytes)
+    text_by_page = extract_ocr_text_per_page(file_bytes, settings.ocr_langs)
     if not text_by_page:
         raise HTTPException(status_code=400, detail='Aucun texte OCR n\'a pu etre detecte.')
 
@@ -306,7 +167,11 @@ async def ocr_pdf(pdf: UploadFile = File(...)):
 
 
 @app.post('/api/office-to-pdf')
-async def office_to_pdf(file: UploadFile = File(...), target: str = Form(...)):
+async def office_to_pdf(
+    file: UploadFile = File(...),
+    target: str = Form(...),
+    _: str = Depends(verify_optional_firebase_token),
+):
     allowed_targets = {
         'excel-to-pdf': {'.xls', '.xlsx'},
         'powerpoint-to-pdf': {'.ppt', '.pptx'},
@@ -320,11 +185,117 @@ async def office_to_pdf(file: UploadFile = File(...), target: str = Form(...)):
     if suffix not in allowed_targets[target]:
         raise HTTPException(status_code=400, detail='Extension de fichier non prise en charge pour cette conversion.')
 
-    file_bytes = await file.read()
-    if not file_bytes:
-        raise HTTPException(status_code=400, detail='Le fichier source est vide.')
+    logger.info('office-to-pdf request: filename=%s target=%s', file.filename, target)
+    file_bytes = await read_upload_bytes(file, 'Le fichier source est vide.', MAX_UPLOAD_BYTES, MAX_UPLOAD_MB)
 
     pdf_bytes = convert_office_file_to_pdf(file_bytes, suffix)
     output_name = f"{safe_stem(filename, 'converted')}.pdf"
     headers = {'Content-Disposition': f'attachment; filename="{output_name}"'}
     return StreamingResponse(io.BytesIO(pdf_bytes), media_type='application/pdf', headers=headers)
+
+
+@app.get('/api/health')
+async def health_check():
+    return {'status': 'ok'}
+
+
+@app.post('/api/ocr-image')
+async def ocr_image(
+    image: UploadFile = File(...),
+    _: str = Depends(verify_optional_firebase_token),
+):
+    if image.content_type not in {'image/png', 'image/jpeg', 'image/jpg'}:
+        raise HTTPException(status_code=400, detail='Format non pris en charge. Utilisez JPG ou PNG.')
+
+    logger.info('ocr-image request: filename=%s', image.filename)
+    file_bytes = await read_upload_bytes(image, 'Le fichier image est vide.', MAX_UPLOAD_BYTES, MAX_UPLOAD_MB)
+    text = ocr_image_text(file_bytes, settings.ocr_langs)
+    return {'text': text}
+
+
+@app.post('/api/image-upscale')
+async def image_upscale(
+    image: UploadFile = File(...),
+    scale: int = Form(2),
+    _: str = Depends(verify_optional_firebase_token),
+):
+    if image.content_type not in {'image/png', 'image/jpeg', 'image/jpg'}:
+        raise HTTPException(status_code=400, detail='Format non pris en charge. Utilisez JPG ou PNG.')
+
+    logger.info('image-upscale request: filename=%s scale=%s', image.filename, scale)
+    file_bytes = await read_upload_bytes(image, 'Le fichier image est vide.', MAX_UPLOAD_BYTES, MAX_UPLOAD_MB)
+    png_bytes = upscale_image_to_png(file_bytes, scale)
+    return StreamingResponse(io.BytesIO(png_bytes), media_type='image/png')
+
+
+@app.post('/api/ai/pdf-summary')
+async def ai_pdf_summary(
+    pdf: UploadFile = File(...),
+    max_sentences: int = Form(5),
+    _: str = Depends(verify_optional_firebase_token),
+):
+    if pdf.content_type != 'application/pdf' and not (pdf.filename or '').lower().endswith('.pdf'):
+        raise HTTPException(status_code=400, detail='Format non pris en charge. Utilisez un fichier PDF.')
+
+    logger.info('ai/pdf-summary request: filename=%s max_sentences=%s', pdf.filename, max_sentences)
+    file_bytes = await read_upload_bytes(pdf, 'Le fichier PDF est vide.', MAX_UPLOAD_BYTES, MAX_UPLOAD_MB)
+    text = extract_text_from_pdf_bytes(file_bytes)
+    summary = summarize_text(text, max_sentences=max_sentences)
+    return {'summary': summary}
+
+
+@app.post('/api/ai/translation')
+async def ai_translation(
+    text: str = Form(...),
+    target_lang: str = Form('en'),
+    _: str = Depends(verify_optional_firebase_token),
+):
+    logger.info('ai/translation request: target_lang=%s', target_lang)
+    translated = translate_text(text, target_lang)
+    return {'translated_text': translated, 'target_lang': target_lang}
+
+
+@app.post('/api/ai/chat-with-pdf')
+async def ai_chat_with_pdf(
+    pdf: UploadFile = File(...),
+    question: str = Form(...),
+    _: str = Depends(verify_optional_firebase_token),
+):
+    if pdf.content_type != 'application/pdf' and not (pdf.filename or '').lower().endswith('.pdf'):
+        raise HTTPException(status_code=400, detail='Format non pris en charge. Utilisez un fichier PDF.')
+
+    logger.info('ai/chat-with-pdf request: filename=%s', pdf.filename)
+    file_bytes = await read_upload_bytes(pdf, 'Le fichier PDF est vide.', MAX_UPLOAD_BYTES, MAX_UPLOAD_MB)
+    text = extract_text_from_pdf_bytes(file_bytes)
+    answer = answer_question_from_pdf_text(text, question)
+    return {'answer': answer}
+
+
+@app.post('/api/ai/extract-tables')
+async def ai_extract_tables(
+    pdf: UploadFile = File(...),
+    _: str = Depends(verify_optional_firebase_token),
+):
+    if pdf.content_type != 'application/pdf' and not (pdf.filename or '').lower().endswith('.pdf'):
+        raise HTTPException(status_code=400, detail='Format non pris en charge. Utilisez un fichier PDF.')
+
+    logger.info('ai/extract-tables request: filename=%s', pdf.filename)
+    file_bytes = await read_upload_bytes(pdf, 'Le fichier PDF est vide.', MAX_UPLOAD_BYTES, MAX_UPLOAD_MB)
+    text = extract_text_from_pdf_bytes(file_bytes)
+    tables = extract_tables_from_text(text)
+    return {'tables': tables, 'count': len(tables)}
+
+
+@app.post('/api/ai/extract-forms')
+async def ai_extract_forms(
+    pdf: UploadFile = File(...),
+    _: str = Depends(verify_optional_firebase_token),
+):
+    if pdf.content_type != 'application/pdf' and not (pdf.filename or '').lower().endswith('.pdf'):
+        raise HTTPException(status_code=400, detail='Format non pris en charge. Utilisez un fichier PDF.')
+
+    logger.info('ai/extract-forms request: filename=%s', pdf.filename)
+    file_bytes = await read_upload_bytes(pdf, 'Le fichier PDF est vide.', MAX_UPLOAD_BYTES, MAX_UPLOAD_MB)
+    text = extract_text_from_pdf_bytes(file_bytes)
+    fields = extract_forms_from_text(text)
+    return {'fields': fields, 'count': len(fields)}

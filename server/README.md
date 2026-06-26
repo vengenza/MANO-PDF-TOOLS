@@ -24,7 +24,7 @@ uvicorn server.app:app --reload --host 127.0.0.1 --port 8000
 
 ## Notes
 
-- Le modèle U²-Net est téléchargé automatiquement dans `server/u2net.pth` si nécessaire.
+- La suppression d'arrière-plan utilise `rembg` et ne dépend plus d'un téléchargement manuel de modèle U²-Net.
 - Le frontend Vite est configuré pour proxyfier `/api` vers `http://127.0.0.1:8000`.
 - Pour la production, définissez `VITE_API_URL` vers l'URL publique de votre backend (Cloud Run, Render, etc.).
 - L'OCR serveur utilise `easyocr` + `PyMuPDF`.
